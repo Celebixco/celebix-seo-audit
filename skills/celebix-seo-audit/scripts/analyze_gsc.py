@@ -60,7 +60,8 @@ COMPARISON_EN = re.compile(
 # Fold Turkish accents only for matching. The original query remains in the report.
 COMPARISON_TR = re.compile(
     r"\b(?:vs|versus|karsilastir[^\W\d_]*|alternatif[^\W\d_]*|yerine|"
-    r"daha\s+iyi|farki|farklari|m[iu]\s+yoksa)\b"
+    r"daha\s+iyi|farki|farklari|arasinda(?:ki)?\s+fark(?:lar)?i?|m[iu]\s+yoksa|"
+    r"\w+\s+m[iu][\s,/?]+(?:\w+[\s.-]+){0,7}\w+\s+m[iu])\b"
 )
 PROMPT_LIKE = re.compile(
     r"(?:\bmy location is\b|^(?:act as|you are|give me a list of|create a table comparing)\s)"

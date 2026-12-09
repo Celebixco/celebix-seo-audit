@@ -68,6 +68,32 @@ class AnalyzeSearchConsoleTest(unittest.TestCase):
         self.assertIsNone(records[8]["ctr"])
         self.assertEqual(result["multi_url_review"], [])
 
+    def test_turkish_comparison_recognizes_question_pairs_and_difference_phrases(self):
+        candidates = (
+            "14 ayar mı 22 ayar mı",
+            "zincirli mi zincirsiz mi",
+            "kolye ucu ile kolye arasındaki fark",
+            "14 AYAR MI / 22 AYAR MI",
+            "beyaz altın mı gümüş mü",
+            "14 ayar mı yoksa 22 ayar mı",
+            "zincirsiz kolye alternatifleri",
+        )
+        single_questions = (
+            "altın kolye pahalı mı",
+            "zincirsiz kolye var mı",
+            "kolye için fark eder mi",
+            "kolye için mi mi",
+        )
+        result = self.report(
+            "Sorgu,Tıklamalar,Gösterimler,Pozisyon\n"
+            + "".join(f"{query},1,15,8.9\n" for query in (*candidates, *single_questions))
+        )
+        matched = tuple(
+            row["query"] for row in result["rows"] if "comparison_tr" in row["signals"]
+        )
+        self.assertEqual(matched, candidates)
+        self.assertEqual(result["comparison_candidates"], list(range(2, 2 + len(candidates))))
+
     def test_duplicate_daily_slices_preserve_metrics_and_flag_multiple_urls(self):
         result = self.report(
             "Query,Page,Clicks,Impressions,Position,Date,Country\n"

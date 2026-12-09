@@ -7,10 +7,10 @@ Jake Ward’ın 26 Kasım 2026 tarihli yöntemi, sitenin Search Console’da zat
 Search Console’da **Performans → Arama sonuçları → Filtre ekle → Sorgu → Özel (normal ifade) → Eşleşen normal ifade** yolundan bu tek satırı uygula. Toplu analizde Search Analytics API’nin sorgu boyutunda `includingRegex` kullanılabilir.
 
 ```regex
-(?i)(^|[^\p{L}\p{M}\p{N}_])(vs\.?|versus|kar[sş][ıiİI]la[sş]t[ıiİI]r[\p{L}\p{M}]*|alternat[ıiİI]f[\p{L}\p{M}]*|yer[ıiİI]ne|daha\s+[ıiİI]y[ıiİI]|fark[ıiİI]|farklar[ıiİI]|m[ıiİIuüUÜ]\s+yoksa)([^\p{L}\p{M}\p{N}_]|$)
+(?i)(^|[^\p{L}\p{M}\p{N}_])(vs\.?|versus|kar[sş][ıiİI]la[sş]t[ıiİI]r[\p{L}\p{M}]*|alternat[ıiİI]f[\p{L}\p{M}]*|yer[ıiİI]ne|daha\s+[ıiİI]y[ıiİI]|fark[ıiİI]|farklar[ıiİI]|aras[ıiİI]nda(k[ıiİI])?\s+fark(lar)?[ıiİI]?|m[ıiİIuüUÜ]\s+yoksa|[\p{L}\p{M}\p{N}_]+\s+m[ıiİIuüUÜ][\s,/?]+([\p{L}\p{M}\p{N}_]+[\s.-]+){0,7}[\p{L}\p{M}\p{N}_]+\s+m[ıiİIuüUÜ])([^\p{L}\p{M}\p{N}_]|$)
 ```
 
-Bu Türkçe uyarlama Google RE2 motorunda örnek sorgularla test edildi. Türkçe harf sınırları için Unicode sınıfları kullandık. “X mi yoksa Y”, “X alternatifleri” ve “X karsilastirmasi” eşleşir. “Alternatif akım” gibi alakasız eşleşmeleri işletmenin ürünleri ve rakipleriyle kontrol et. Karşılaştırma belirteci olmadan yan yana yazılan iki doğrulanmış marka adını ayrı bir aday taramasıyla yakala. [Google normal ifade kılavuzu](https://support.google.com/webmasters/answer/17011165?hl=tr) · [RE2 sözdizimi](https://github.com/google/re2/wiki/Syntax) · [Search Analytics API](https://developers.google.com/webmaster-tools/v1/searchanalytics/query)
+“X mi yoksa Y”, “14 ayar mı 22 ayar mı”, “zincirli mi zincirsiz mi”, “kolye ucu ile kolye arasındaki fark”, “X alternatifleri” ve “X karsilastirmasi” eşleşir. İki seçenekli soru kalıbı, soru ekleri arasında bir ila sekiz sözcük veya sayı arar. “Altın kolye pahalı mı” gibi tek soru eki bu kalıbı tetiklemez. Search Console filtresi ham sorguya RE2 ile uygulanır. CSV betiği eşleşmeden önce Türkçe karakterleri sadeleştirir ve raporda sorguyu özgün yazımıyla gösterir. “Alternatif akım” gibi alakasız eşleşmeleri işletmenin ürünleri ve rakipleriyle kontrol et. Karşılaştırma belirteci olmadan yan yana yazılan iki doğrulanmış marka adını ayrı bir aday taramasıyla yakala. [Google normal ifade kılavuzu](https://support.google.com/webmasters/answer/17011165?hl=tr) · [RE2 sözdizimi](https://github.com/google/re2/wiki/Syntax) · [Search Analytics API](https://developers.google.com/webmaster-tools/v1/searchanalytics/query)
 
 ## İngilizce filtre ve ilgili niyetler
 

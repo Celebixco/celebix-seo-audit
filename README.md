@@ -11,6 +11,13 @@ codex plugin marketplace add Celebixco/celebix-seo-audit --ref main
 codex plugin add celebix-seo-audit@celebix-seo
 ```
 
+Kurulu sürümü güncellemek için:
+
+```sh
+codex plugin marketplace upgrade celebix-seo
+codex plugin add celebix-seo-audit@celebix-seo
+```
+
 Bir Codex sohbetinde eklentiyi seçip şöyle çalıştır:
 
 > https://example.com adresini uçtan uca denetle. Marka adı Örnek Marka, işletme adı Örnek İşletme.
@@ -29,6 +36,8 @@ Varsa Search Console sorgu–sayfa CSV'sini, İşletme Profili bağlantısını,
 
 Kamuya açık site taraması sınırlı bir statik HTML örneğini JSON olarak verir. Canlı sıralama, taranmış Google dizini, mobil cihaz davranışı ve gerçek dönüşüm verisi uygun araçla ayrıca doğrulanır.
 
+Sistem DNS çözümlemesi hata verirse tarayıcı alan adının A ve AAAA kayıtlarını Cloudflare DNS-over-HTTPS üzerinden tekrar sorgular. Kurtarılan adreslerde de genel IP, hedef TLS sertifikası ve robots kuralları kontrol edilir. Yedek çözümleme sonucu `coverage.dns_fallback`, HTTP yanıtı alınan adres sayısı `coverage.pages_fetched` alanındadır. Kurtarma başarısız olursa komut JSON raporunu verir ve hata koduyla çıkar.
+
 ```sh
 python3 skills/celebix-seo-audit/scripts/audit_site.py https://example.com --max-pages 30
 python3 skills/celebix-seo-audit/scripts/analyze_gsc.py search-console.csv
@@ -36,6 +45,8 @@ python3 skills/celebix-seo-audit/scripts/verify_report.py audit-report.json
 ```
 
 CSV için temel sütunlar `query,page,clicks,impressions,position` veya Türkçe eşdeğerleridir. Yalnız sorgu satırı olan bir dışa aktarım aday seçmeye yarar. URL kararı, sorgu ve sayfa birlikte doğrulanınca verilir. [Rapor biçimi](skills/celebix-seo-audit/references/rapor-sozlesmesi.md) · [Türkçe karşılaştırma filtresi ve karar tablosu](skills/celebix-seo-audit/references/karsilastirma-ve-alternatif-sorgulari.md)
+
+Ürün varyantlarında `Offer.url` kararı, hedefte seçilen SKU'nun katalog, teklif ve sepet kanıtına bağlanır. [SKU doğrulama adımları](skills/celebix-seo-audit/references/teknik-ve-programatik-seo.md#ürün-varyantları-ve-teklif-adresleri)
 
 Geliştirme kontrolünü çalıştırmak için:
 

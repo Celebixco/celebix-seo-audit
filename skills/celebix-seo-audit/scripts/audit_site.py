@@ -27,6 +27,7 @@ PAGE_READ_LIMIT = HTML_LIMIT + 128 * 1024
 SITEMAP_READ_LIMIT = 5 * 1024 * 1024
 MAX_SITEMAP_URLS = 10_000
 MAX_INTERNAL_LINKS = 1_000
+DNS_RESPONSE_LIMIT = 32_000
 REDIRECTS = {301, 302, 303, 307, 308}
 NON_PAGE_EXTENSIONS = re.compile(
     r"\.(?:css|js|pdf|jpg|jpeg|png|gif|webp|svg|ico|avif|woff2?|mp[34]|zip|xml|json|txt)$",
@@ -68,7 +69,11 @@ def is_public_address(address):
 
 def public_addresses(hostname, port):
     records = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
-    addresses = list(dict.fromkeys(record[4][0] for record in records))
+    return require_public_addresses(record[4][0] for record in records)
+
+
+def require_public_addresses(values):
+    addresses = list(dict.fromkeys(values))
     if not addresses or not all(is_public_address(ipaddress.ip_address(ip)) for ip in addresses):
         raise ValueError("The host does not resolve exclusively to public addresses.")
     return addresses
@@ -126,6 +131,39 @@ class PinnedHTTPConnection(http.client.HTTPConnection):
         self.sock = connection
 
 
+def resolve_public_dns(hostname, timeout, tls):
+    addresses = []
+    for query_type, record_type in (("A", 1), ("AAAA", 28)):
+        # Bootstrap the resolver by IP so it can run during a local DNS failure.
+        connection = PinnedHTTPConnection("cloudflare-dns.com", 443, "1.1.1.1", timeout, tls)
+        try:
+            connection.request(
+                "GET", f"/dns-query?name={quote(hostname, safe='')}&type={query_type}",
+                headers={"Accept": "application/dns-json", "User-Agent": USER_AGENT},
+            )
+            reply = connection.getresponse()
+            if reply.status != 200:
+                raise OSError(f"DNS-over-HTTPS resolver returned HTTP {reply.status}.")
+            body = reply.read(DNS_RESPONSE_LIMIT + 1)
+            if len(body) > DNS_RESPONSE_LIMIT:
+                raise OSError("DNS-over-HTTPS answer exceeded the size limit.")
+            payload = json.loads(body)
+            if not isinstance(payload, dict) or payload.get("TC") or payload.get("Status") != 0:
+                raise OSError("DNS-over-HTTPS resolver returned no usable answer.")
+            answers = payload.get("Answer", [])
+            if not isinstance(answers, list):
+                raise ValueError("Invalid DNS-over-HTTPS answer.")
+            for answer in answers:
+                if isinstance(answer, dict) and answer.get("type") == record_type:
+                    address = answer.get("data")
+                    if not isinstance(address, str):
+                        raise ValueError("Invalid address in DNS-over-HTTPS answer.")
+                    addresses.append(address)
+        finally:
+            connection.close()
+    return require_public_addresses(addresses)
+
+
 @dataclass
 class Response:
     url: str
@@ -137,10 +175,11 @@ class Response:
     error: str | None = None
 
 
-def fetch_once(url, timeout, limit, tls):
+def fetch_once(url, timeout, limit, tls, *, addresses=None):
     parts = urlsplit(url)
     port = 443 if parts.scheme == "https" else 80
-    addresses = public_addresses(parts.hostname, port)
+    if addresses is None:
+        addresses = public_addresses(parts.hostname, port)
     path = parts.path + (f"?{parts.query}" if parts.query else "")
     last_error = None
     for ip in addresses[:3]:
@@ -180,7 +219,8 @@ def fetch_once(url, timeout, limit, tls):
     raise OSError(str(last_error) if last_error else "No response from a public address.")
 
 
-def fetch(url, hosts, timeout, limit, tls, permit=None):
+def fetch(url, hosts, timeout, limit, tls, permit=None, request=None):
+    request = request or fetch_once
     current = url
     history = []
     visited = set()
@@ -191,7 +231,7 @@ def fetch(url, hosts, timeout, limit, tls, permit=None):
         if permit and not permit(current):
             return Response(current, redirects=history, error="Disallowed by, or unable to read, robots.txt.")
         try:
-            result = fetch_once(current, timeout, limit, tls)
+            result = request(current, timeout, limit, tls)
         except (OSError, ValueError, UnicodeError, http.client.HTTPException) as error:
             return Response(current, redirects=history, error=str(error))
         result.redirects = history.copy()
@@ -489,11 +529,27 @@ def audit(site, max_pages, max_sitemaps, timeout):
     hosts = {hostname, hostname[4:] if hostname.startswith("www.") else f"www.{hostname}"}
     tls = ssl.create_default_context()
     robots = {}
+    dns_recovered = {}
+    dns_unresolved = set()
+
+    def request(url, timeout, limit, tls):
+        host = urlsplit(url).hostname
+        if host not in dns_recovered:
+            try:
+                return fetch_once(url, timeout, limit, tls)
+            except socket.gaierror:
+                try:
+                    dns_recovered[host] = resolve_public_dns(host, timeout, tls)
+                except (OSError, ValueError, http.client.HTTPException) as error:
+                    dns_unresolved.add(host)
+                    raise OSError(f"System and fallback DNS lookup failed: {error}") from error
+                dns_unresolved.discard(host)
+        return fetch_once(url, timeout, limit, tls, addresses=dns_recovered[host])
 
     def robots_for(url):
         host_origin = origin(url)
         if host_origin not in robots:
-            result = fetch(host_origin + "/robots.txt", hosts, timeout, 512_000, tls)
+            result = fetch(host_origin + "/robots.txt", hosts, timeout, 512_000, tls, request=request)
             robots[host_origin] = Robots.parse(result)
         return robots[host_origin]
 
@@ -516,7 +572,7 @@ def audit(site, max_pages, max_sitemaps, timeout):
         if not url or urlsplit(url).hostname not in hosts:
             sitemap_records.append({"url": candidate, "error": "Outside the public site scope."})
             continue
-        result = fetch(url, hosts, timeout, SITEMAP_READ_LIMIT, tls, permitted)
+        result = fetch(url, hosts, timeout, SITEMAP_READ_LIMIT, tls, permitted, request=request)
         rate_limited = result.status == 429 or any(item.result.status == 429 for item in robots.values())
         tag, locations = parse_sitemap(result)
         sitemap_records.append({
@@ -543,7 +599,7 @@ def audit(site, max_pages, max_sitemaps, timeout):
         if url in visited:
             continue
         visited.add(url)
-        result = fetch(url, hosts, timeout, PAGE_READ_LIMIT, tls, permitted)
+        result = fetch(url, hosts, timeout, PAGE_READ_LIMIT, tls, permitted, request=request)
         visited.add(result.url)
         allowed = robots_for(result.url).allows(result.url, "googlebot")
         record = page_record(result, hosts, allowed, url)
@@ -563,13 +619,16 @@ def audit(site, max_pages, max_sitemaps, timeout):
         "site": site,
         "collected_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "coverage": {
-            "pages_attempted": len(pages), "max_pages": max_pages,
+            "pages_attempted": len(pages), "pages_fetched": sum(page["status"] is not None for page in pages),
+            "max_pages": max_pages,
             "page_budget_reached": len(pages) >= max_pages,
             "sitemaps_attempted": len(sitemap_records), "max_sitemaps": max_sitemaps,
             "sitemap_budget_reached": bool(sitemap_queue) and len(sitemap_records) >= max_sitemaps,
             "sitemap_urls_recorded": len(sitemap_urls),
             "sitemap_inventory_cap_reached": len(sitemap_urls) >= MAX_SITEMAP_URLS,
             "rate_limited": rate_limited,
+            "dns_fallback": {"provider": "cloudflare_doh", "resolved_hosts": sorted(dns_recovered),
+                             "unresolved_hosts": sorted(dns_unresolved)},
             "limitations": [
                 "Bounded sample of static responses. JavaScript-rendered content and visual usability require a browser.",
                 "Query URLs from HTML links are recorded as evidence but not followed during discovery.",
@@ -607,8 +666,18 @@ def main():
         site = normalize_url(args.url)
     except (ValueError, UnicodeError) as error:
         parser.error(str(error))
-    print(json.dumps(audit(site, args.max_pages, args.max_sitemaps, args.timeout), ensure_ascii=False, indent=2))
+    report = audit(site, args.max_pages, args.max_sitemaps, args.timeout)
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    coverage = report["coverage"]
+    fallback = coverage["dns_fallback"]
+    robots_received = any(entry["status"] is not None for entry in report["robots"])
+    recovery_failed = fallback["unresolved_hosts"] or (fallback["resolved_hosts"] and not robots_received)
+    if recovery_failed and not coverage["pages_fetched"]:
+        print("DNS recovery failed before any page could be fetched. See robots and coverage in the JSON report.",
+              file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "celebix-seo-audit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Ax1 ile teknik, yerel ve programatik SEO denetimi, Search Console analizi ve doğrulanabilir site düzeltmeleri.",
   "author": {
     "name": "Celebix"

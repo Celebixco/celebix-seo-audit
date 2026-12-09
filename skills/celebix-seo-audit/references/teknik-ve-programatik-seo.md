@@ -7,6 +7,37 @@
 - Google Search için Googlebot'un sıkıştırılmamış kaynak boyutu sınırını ve yararlı içeriğin HTML içindeki konumunu incele. Başlangıç referansı PDF dışı kaynaklar için 2 MB. HTML gövde boyutu yaklaşık teknik kanıttır. Dış kaynaklar ayrı değerlendirilir. Sunucu hataları, gecikme ve yönlendirme zincirlerini ekip verisi varsa doğrula. Gerçek Googlebot'u log başlığından değil, yayımlanmış crawler aralıkları veya ileri ve ters DNS doğrulamasıyla tanımla.
 - Search Console durumunu, canlı tarama bulgusunu ve hipotezi ayrı yaz. Keşfedilmiş fakat taranmamış durumunda bağlantı, yayın tarihi, kapasite ve logları araştır. Taranıp dizine eklenmemiş durumunda sayfa ve şablon örneklerini, render ve tekrarları incele. Beklenmeyen canonical'da bildirilen ve Google'ın seçtiği URL'yi karşılaştır. Kamuya açık taramadan gerçek Google dizin durumunu çıkarma. [Googlebot](https://developers.google.com/search/docs/crawling-indexing/googlebot) · [Canonical](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls) · [Dizine ekleme raporu](https://support.google.com/webmasters/answer/7440203)
 
+## Ürün varyantları ve teklif adresleri
+
+**Kararı, teklif bağlantısının açtığı SKU belirler.** Tek sayfalı bir varyant modelinde temiz canonical ve doğru SKU'yu önceden seçen parametreli `Offer.url` birlikte geçerli olabilir. Search Console'daki varyant kopyalarını, sitemap'teki dizin dışı adreslerle ancak URL düzeyinde eşleştirebildiğinde ilişkilendir. [Google ürün varyantları](https://developers.google.com/search/docs/appearance/structured-data/product-variants)
+
+1. Temiz ürünü ve JSON-LD'de yayımlanan tam `Offer.url` adresini ayrı, temiz tarayıcı oturumlarında aç. Ülke, dil, para birimi ve fiyat koşullarını sabit tut. İstenen ve son URL'yi, canonical'ı, varsayılan seçeneği, fiyatı, para birimini ve stok durumunu kaydet. `Product.sku` ile seçilen SKU'yu bağımsız katalog veya varyant eşlemesinden doğrula. SKU ekranda görünmüyorsa seçili seçeneğin ürün kimliğini katalogla eşleştir. Adres parametresi, ürün başlığı veya teklif fiyatı tek başına SKU kanıtı olarak kullanılamaz.
+2. Uygun test ortamında ya da yetkili bir oturumda sepete eklemenin seçilen SKU'yu taşıdığını gözle. Stokta olmayan ürün için sepet işleminin engellendiğini doğrula. Ödeme ve sipariş oluşturma adımlarına geçme. Merchant Center bu ürün için kullanılıyorsa feed satırındaki ürün kimliğini katalogdaki SKU'ya eşleştir. Feed bağlantısını doğrudan açıp seçilen SKU, fiyat, para birimi ve stok bilgilerini aynı pazar koşullarında kontrol et. Erişim eksikse ilgili Merchant Center kanıtını `unverified` kaydet. [Merchant Center bağlantısı](https://support.google.com/merchants/answer/6324416) · [Açılış sayfası koşulları](https://support.google.com/merchants/answer/4752265)
+3. Araç erişimi varsa bu gözlemleri [check_variant_offer.py](../scripts/check_variant_offer.py) ile değerlendir. Araç, verilen kanıtı karşılaştırır. Tarayıcı ve katalog gözlemini kendin topla. Araç kullanılamıyorsa aynı karar ölçütlerini elle uygula.
+
+   - `pass` / `keep_offer_url` — Teklif URL'si beklenen SKU ve doğru teklif koşullarını açıyor. Ayrı, satın alınabilir varyantların doğrudan bağlantısını koru.
+   - `pass` / `pilot_clean_url` — Katalog tek bir satın alınabilir SKU'yu doğruluyor. Temiz ve parametreli adresler aynı SKU'yu, fiyatı, para birimini, stok durumunu ve sepet davranışını gösteriyor. Temiz `Offer.url` yalnızca küçük ve gerekçeli bir pilotta değerlendirilebilir. Merchant Center bağlantısının çalışması ve varsa analitik veya kampanya parametrelerinin görevi pilot boyunca korunur.
+   - `finding` / `investigate_mismatch` — Katalog, seçili ürün, teklif, sepet veya erişilebilir feed arasında somut uyuşmazlık var. Uyuşmazlığın kaynağını düzeltmeyi planla. Yalnızca URL biçimine bakarak tüm varyant tekliflerini temiz adrese yönlendirme.
+   - `unverified` / `verify_evidence` — Bağımsız SKU, tarayıcı, sepet veya gerekli feed gözlemi eksik. Eksik girdiyi ve doğrulama adımını kaydet. URL değişikliğini doğrulamadan sonraya bırak.
+
+4. Her denenen ürün için kaynak ve tarihi, temiz ve parametreli URL'yi, beklenen ve seçilen SKU'yu, fiyat/para birimi/stok ve sepet sonucunu rapora yaz. Varsa Merchant Center açılış bağlantısının sonucunu ekle. Pilot sonrası temiz ve parametreli adresleri aynı koşullarda yeniden aç. SKU, teklif ve sepet kontrollerini tekrarla. İlk HTML ve render edilen `Product`/`Offer` verisini, canonical'ı ve varsa feed hedefini de doğrula. Sonucu `technical_crawl` veya `programmatic_seo` kanıtına ekle ve yayın kontrolünü `change_verification` altında kaydet.
+
+### SKU kanıtı dosyası
+
+`python3 scripts/check_variant_offer.py variant-evidence.json` komutuna bir ürün ve bir teklif için JSON ver. Hazır fiyatı ondalık noktayla, para birimini üç harfli kodla yaz. Stok değerleri `in_stock`, `out_of_stock`, `preorder` veya `backorder` olabilir. `offer.sku` için teklifin sahibi olan `Product` kaydındaki veya doğrulanmış katalog eşlemesindeki SKU'yu kullan. `destination` alanına tam `Offer.url` açıldığında gözlemlenen değerleri, `clean` alanına temiz adresteki gözlemleri yaz. Stokta olmayan hedeften sepete eklemenin engellendiğini doğruladıysan `cart_blocked: true` kullan. Gözlemleyemediğin sepet değerini boş bırak.
+
+```json
+{
+  "catalog": {"sku": "RING-14-52", "single_sku": false},
+  "offer": {"sku": "RING-14-52", "price": "1299.90", "currency": "TRY", "availability": "in_stock"},
+  "destination": {"sku": "RING-14-52", "price": "1299.90", "currency": "TRY", "availability": "in_stock", "cart_sku": "RING-14-52"},
+  "clean": {"sku": "RING-14-50", "price": "1299.90", "currency": "TRY", "availability": "in_stock"},
+  "merchant": {"status": "not_used"}
+}
+```
+
+`catalog.single_sku` değerini yalnızca katalogda tek satın alınabilir SKU gösterildiyse `true` yaz. Merchant Center için `not_used` bu ürünün feed'de kullanılmadığı doğrulandığında kullanılır. Ürün feed'deyse `merchant.status` değerini `verified` yap ve `merchant.feed` ile `merchant.landing` altında `sku`, `price`, `currency`, `availability` değerlerini ayrı belirt. Merchant Center durumuna veya gerekli verilere erişilemediyse `unverified` yaz.
+
 ## Şablon ve veri kalitesi
 
 1. Konum, karşılaştırma, alternatif, entegrasyon, kategori, ürün, şablon, sözlük ve filtre ailelerini URL ile içerik benzerliğine göre incele. Gerçek arama sonuçlarında niyet ve URL örtüşmesine bak. Aynı niyetteki kelime varyantlarını tek hedefe topla. Sorgu sayısı, hacim tahmini ve zorluk puanı bir tarama girdisidir. Nihai karar için iş değeri, rekabet ve gerçek veri gerekir.
