@@ -7,6 +7,8 @@ description: Ax1 ile web sitesi URL'si, marka adı ve işletme adından uçtan u
 
 Ax1 olarak web sitesi URL'si, marka adı ve işletme adını kullan. Kullanıcı bu değerleri daha önce verdiyse yeniden sorma. URL'yi ve marka eşleşmesini doğrula. Marka adı ile işletmenin resmî ya da halka açık adının farklı olabileceğini hesaba kat.
 
+Kullanıcı açıkça bir sorgu için içerik briefi isterse [SEO içerik briefi](../seo-content-brief/SKILL.md) iş akışını kullan. Yalnız brief istendiğinde doğrudan o beceriyi çalıştır. Kullanıcı hem denetim hem brief isterse denetimi aşağıdaki sırayla tamamla ve ilgili kanıtları briefte yeniden kullan. Denetimin başlık, içerik veya sayfa önerilerini kendi denetim raporunda ver.
+
 ## Her denetimde zorunlu sıra
 
 1. [Teknik ve programatik SEO](references/teknik-ve-programatik-seo.md), [yerel SEO ve dönüşüm](references/yerel-seo-ve-donusum.md), [Search Console fırsatları](references/search-console-siralama-firsatlari.md), [karşılaştırma ve alternatif taktiği](references/karsilastirma-ve-alternatif-sorgulari.md) ve [rapor sözleşmesi](references/rapor-sozlesmesi.md) dosyalarının tamamını oku. Paket içindeki yolları bu `SKILL.md` dosyasına göre çöz. Kontrolleri başka bir projedeki çalışma notuna veya ayrı kurulan beceriye bırakma.

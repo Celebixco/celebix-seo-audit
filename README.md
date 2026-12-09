@@ -24,6 +24,14 @@ Bir Codex sohbetinde eklentiyi seçip şöyle çalıştır:
 
 Varsa Search Console sorgu–sayfa CSV'sini, İşletme Profili bağlantısını, hedef bölgeyi ve sayfaların bağlı olduğu projeyi ekle. Düzenleme istediğinde kapsamını belirt. Dosya gelmemişse eklenti kamuya açık denetime devam eder ve hangi kontrollerin erişim gerektirdiğini raporlar.
 
+## İsteğe bağlı içerik briefi
+
+Codex'te eklentinin `seo-content-brief` becerisini seç veya briefi açıkça iste.
+
+> https://example.com için “küçük işletmelerde stok takibi” sorgusuna içerik briefi hazırla. Marka Örnek Marka, pazar Türkiye, hedef kitle mağaza sahipleri. Amaç ilk stok takibi yöntemini seçmelerine yardımcı olmak.
+
+Brief, güncel arama sonuçlarını ve uygun mevcut URL'yi inceleyerek başlar. Uzman soruları, onaya sunulan içerik açısı, bölüm–kaynak eşleşmesi, iç bağlantılar ve yerleşimi belirtilmiş görsel planıyla teslim edilir. Kritik uzman yanıtları veya kaynaklar eksikse brief, bekleyen girdileri gösterir. Çıktı editör incelemesine sunulan Markdown briefi ve doğrulanabilir JSON kaydıdır. [Brief iş akışı](skills/seo-content-brief/SKILL.md)
+
 ## Zorunlu kontroller
 
 - **Kimlik ve teknik tarama.** Site ve marka eşleşmesi, HTTP durumları, yönlendirmeler, canonical, robots, sitemap, title, H1 ve iç bağlantı adayları.
@@ -42,6 +50,7 @@ Sistem DNS çözümlemesi hata verirse tarayıcı alan adının A ve AAAA kayıt
 python3 skills/celebix-seo-audit/scripts/audit_site.py https://example.com --max-pages 30
 python3 skills/celebix-seo-audit/scripts/analyze_gsc.py search-console.csv
 python3 skills/celebix-seo-audit/scripts/verify_report.py audit-report.json
+python3 skills/seo-content-brief/scripts/verify_brief.py content-brief.json
 ```
 
 CSV için temel sütunlar `query,page,clicks,impressions,position` veya Türkçe eşdeğerleridir. Yalnız sorgu satırı olan bir dışa aktarım aday seçmeye yarar. URL kararı, sorgu ve sayfa birlikte doğrulanınca verilir. [Rapor biçimi](skills/celebix-seo-audit/references/rapor-sozlesmesi.md) · [Türkçe karşılaştırma filtresi ve karar tablosu](skills/celebix-seo-audit/references/karsilastirma-ve-alternatif-sorgulari.md)
