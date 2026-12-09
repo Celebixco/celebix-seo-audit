@@ -1,0 +1,23 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "celebix-seo-audit",
+  "version": "0.1.0",
+  "description": "Ax1 ile teknik, yerel ve programatik SEO denetimi, Search Console analizi ve doğrulanabilir site düzeltmeleri.",
+  "author": {
+    "name": "Celebix"
+  },
+  "repository": "https://github.com/Celebixco/celebix-seo-audit",
+  "extensions": {
+    "com.openai": {
+      "requires_local_executor": true,
+      "interface": {
+        "displayName": "Celebix SEO Audit",
+        "shortDescription": "Teknik ve yerel SEO denetimi",
+        "longDescription": "Bir web sitesini Ax1 ile tarayın. Teknik SEO, Google İşletme Profili, telefon dönüşümü, Search Console ve programatik sayfalardaki fırsatları kanıtlarıyla değerlendirin.",
+        "developerName": "Celebix",
+        "category": "Productivity",
+        "defaultPrompt": "Web sitemi, marka adımı ve işletme adımı kullanarak uçtan uca SEO denetimi yap."
+      }
+    }
+  }
+}

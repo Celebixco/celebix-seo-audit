@@ -1,0 +1,44 @@
+# Celebix SEO Audit
+
+`celebix-seo-audit`, Ax1'in Codex eklentisi. Bir web sitesi adresi, marka adı ve işletme adıyla teknik SEO, yerel görünürlük, Search Console fırsatları ve dönüşüm yollarını inceler. Kanıt bulunan sorunlar için uygulanabilir düzeltmeler verir. Kullanıcının istediği ve düzenleme erişimi olan değişiklikleri Codex üzerinden uygular ve doğrular.
+
+## Codex'e ekle
+
+Güncel Codex CLI ve tarama araçları için Python 3.9 veya üzeri gerekir.
+
+```sh
+codex plugin marketplace add Celebixco/celebix-seo-audit --ref main
+codex plugin add celebix-seo-audit@celebix-seo
+```
+
+Bir Codex sohbetinde eklentiyi seçip şöyle çalıştır:
+
+> https://example.com adresini uçtan uca denetle. Marka adı Örnek Marka, işletme adı Örnek İşletme.
+
+Varsa Search Console sorgu–sayfa CSV'sini, İşletme Profili bağlantısını, hedef bölgeyi ve sayfaların bağlı olduğu projeyi ekle. Düzenleme istediğinde kapsamını belirt. Dosya gelmemişse eklenti kamuya açık denetime devam eder ve hangi kontrollerin erişim gerektirdiğini raporlar.
+
+## Zorunlu kontroller
+
+- **Kimlik ve teknik tarama.** Site ve marka eşleşmesi, HTTP durumları, yönlendirmeler, canonical, robots, sitemap, title, H1 ve iç bağlantı adayları.
+- **Arama niyeti, yerel SEO ve dönüşüm.** Canlı sorgu sonuçları, doğru mevcut URL, Haritalar görünürlüğü, işletme profili, rakipler, yorumlar, hizmet sayfaları ve mobil telefon/form yolu.
+- **Search Console ve ticari karşılaştırmalar.** 4–20 konum fırsatları, Türkçe ve İngilizce karşılaştırma filtreleri, mevcut sayfayı geliştirme, doğru sayfayı güçlendirme veya yeni sayfa oluşturma kararı.
+- **Programatik SEO.** Sayfa aileleri, veri kalitesi, niyet çakışması, ayırt edici kullanıcı faydası, tarama ve şablon bazında yayın kontrolü.
+- **Düzeltme ve ölçüm.** Kanıt, öneri, önce/sonra doğrulaması ve aynı kapsamda takip. Zorunlu 11 kontrolün her biri için durum gereklidir.
+
+## Yardımcı komutlar
+
+Kamuya açık site taraması sınırlı bir statik HTML örneğini JSON olarak verir. Canlı sıralama, taranmış Google dizini, mobil cihaz davranışı ve gerçek dönüşüm verisi uygun araçla ayrıca doğrulanır.
+
+```sh
+python3 skills/celebix-seo-audit/scripts/audit_site.py https://example.com --max-pages 30
+python3 skills/celebix-seo-audit/scripts/analyze_gsc.py search-console.csv
+python3 skills/celebix-seo-audit/scripts/verify_report.py audit-report.json
+```
+
+CSV için temel sütunlar `query,page,clicks,impressions,position` veya Türkçe eşdeğerleridir. Yalnız sorgu satırı olan bir dışa aktarım aday seçmeye yarar. URL kararı, sorgu ve sayfa birlikte doğrulanınca verilir. [Rapor biçimi](skills/celebix-seo-audit/references/rapor-sozlesmesi.md) · [Türkçe karşılaştırma filtresi ve karar tablosu](skills/celebix-seo-audit/references/karsilastirma-ve-alternatif-sorgulari.md)
+
+Geliştirme kontrolünü çalıştırmak için:
+
+```sh
+python3 -m unittest discover -s tests -v
+```
