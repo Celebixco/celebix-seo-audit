@@ -32,6 +32,14 @@ Codex'te eklentinin `seo-content-brief` becerisini seç veya briefi açıkça is
 
 Brief, güncel arama sonuçlarını ve uygun mevcut URL'yi inceleyerek başlar. Uzman soruları, onaya sunulan içerik açısı, bölüm–kaynak eşleşmesi, iç bağlantılar ve yerleşimi belirtilmiş görsel planıyla teslim edilir. Kritik uzman yanıtları veya kaynaklar eksikse brief, bekleyen girdileri gösterir. Çıktı editör incelemesine sunulan Markdown briefi ve doğrulanabilir JSON kaydıdır. [Brief iş akışı](skills/seo-content-brief/SKILL.md)
 
+## İsteğe bağlı iç bağlantı fırsatları
+
+Codex'te `internal-link-opportunities` becerisini seç veya mevcut sayfalar için bir iç bağlantı planı iste.
+
+> https://example.com için bu Search Console sorgu–sayfa CSV’sini kullanarak iç bağlantı fırsatları çıkar. Kaynak cümleyi, bağlantı metnini ve hedef URL’yi onay tablosunda göster.
+
+Plan, doğrulanmış GSC sorgu–URL çiftlerini kaynak sayfaların mevcut cümleleriyle eşleştirir. Çıktıda kaynak cümle, önerilen bağlantı metni, kanonik hedef ve GSC kanıtı bulunur. Kapsamı netleştirmek için sorgu, URL ve metriklerin aynı satırda yer aldığı CSV'yi, tarih aralığını ve varsa öncelikli kaynak adresleri ver. [İç bağlantı iş akışı](skills/internal-link-opportunities/SKILL.md)
+
 ## Zorunlu kontroller
 
 - **Kimlik ve teknik tarama.** Site ve marka eşleşmesi, HTTP durumları, yönlendirmeler, canonical, robots, sitemap, title, H1 ve iç bağlantı adayları.

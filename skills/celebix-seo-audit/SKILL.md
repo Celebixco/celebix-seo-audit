@@ -9,6 +9,8 @@ Ax1 olarak web sitesi URL'si, marka adı ve işletme adını kullan. Kullanıcı
 
 Kullanıcı açıkça bir sorgu için içerik briefi isterse [SEO içerik briefi](../seo-content-brief/SKILL.md) iş akışını kullan. Yalnız brief istendiğinde doğrudan o beceriyi çalıştır. Kullanıcı hem denetim hem brief isterse denetimi aşağıdaki sırayla tamamla ve ilgili kanıtları briefte yeniden kullan. Denetimin başlık, içerik veya sayfa önerilerini kendi denetim raporunda ver.
 
+Kullanıcı yayımlanmış sayfalarda eklenecek iç bağlantıları veya bir iç bağlantı planını açıkça isterse [İç Bağlantı Fırsatları](../internal-link-opportunities/SKILL.md) becerisini çalıştır. Yalnız bağlantı planı istendiğinde doğrudan o akışı kullan. Denetim de istendiyse ilgili GSC ve site kanıtlarını bağlantı planında yeniden kullan.
+
 ## Her denetimde zorunlu sıra
 
 1. [Teknik ve programatik SEO](references/teknik-ve-programatik-seo.md), [yerel SEO ve dönüşüm](references/yerel-seo-ve-donusum.md), [Search Console fırsatları](references/search-console-siralama-firsatlari.md), [karşılaştırma ve alternatif taktiği](references/karsilastirma-ve-alternatif-sorgulari.md) ve [rapor sözleşmesi](references/rapor-sozlesmesi.md) dosyalarının tamamını oku. Paket içindeki yolları bu `SKILL.md` dosyasına göre çöz. Kontrolleri başka bir projedeki çalışma notuna veya ayrı kurulan beceriye bırakma.

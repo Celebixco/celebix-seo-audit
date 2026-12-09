@@ -190,6 +190,109 @@ Sitemap: https://example.com/sitemap.xml
         self.assertTrue(report["coverage"]["rate_limited"])
         self.assertEqual(request.call_count, 1)
 
+    def test_opt_in_link_context_preserves_visible_text_and_anchor_ranges(self):
+        url = "https://example.com/source"
+        body = """
+            <p>Outside the content.</p>
+            <main>
+              <nav><p>Menu.</p></nav>
+              <h2>Heading.</h2>
+              <div role="heading"><p>ARIA heading.</p></div>
+              <pre><p>Preformatted paragraph.</p></pre>
+              <details><summary><p>Summary control.</p></summary></details>
+              <p hidden>Hidden paragraph.</p>
+              <div aria-hidden="true"><p>Hidden parent.</p></div>
+              <p style="display: none !important">Hidden style.</p>
+              <p>First sentence. Visible <b>terms</b> after.</p>
+              <p>Try <a href="/target">an <em>existing</em> link</a> and
+              <code>some code</code> with <button>controls</button>.</p>
+              <p>Use <span hidden>ignored</span>examples.</p>
+              <footer><p>Footer.</p></footer>
+            </main>
+        """.encode()
+        page = AUDIT.Response(url, 200, {"content-type": "text/html"}, body)
+        hosts = {"example.com"}
+        self.assertNotIn("link_context", AUDIT.page_record(page, hosts, True, url))
+        record = AUDIT.page_record(page, hosts, True, url, include_link_context=True)
+        paragraphs = record["link_context"]
+        self.assertEqual([p["text"] for p in paragraphs], [
+            "First sentence. Visible terms after.",
+            "Try an existing link and some code with controls.",
+            "Use examples.",
+        ])
+        self.assertEqual([p["intro"] for p in paragraphs], [True, False, False])
+        anchored = [paragraphs[1]["text"][start:end] for start, end in paragraphs[1]["links"]]
+        self.assertEqual(anchored, ["an existing link", "some code", "controls"])
+        self.assertEqual(record["internal_links"], ["https://example.com/target"])
+
+    def test_opt_in_link_context_marks_partial_evidence(self):
+        url = "https://example.com/source"
+        page = AUDIT.Response(url, 200, {"content-type": "text/html"}, b"""
+            <div role="main"><p>Some content here.</p></div>
+        """)
+        with patch.object(AUDIT, "MAX_LINK_CONTEXT_CHARS", 5):
+            record = AUDIT.page_record(page, {"example.com"}, True, url, include_link_context=True)
+        self.assertTrue(record["link_context_truncated"])
+        page.truncated = True
+        record = AUDIT.page_record(page, {"example.com"}, True, url, include_link_context=True)
+        self.assertTrue(record["link_context_truncated"])
+        self.assertNotIn("link_context", record)
+
+    def test_seed_urls_precede_discovered_urls_and_obey_robots(self):
+        site = "https://example.com"
+        pages = {
+            "/": b'<a href="/discovered">Discovery</a>',
+            "/selected": b"<article><p>Evidence.</p></article>",
+            "/discovered": b"<article><p>Discovered.</p></article>",
+        }
+
+        def response(url, *_):
+            path = AUDIT.urlsplit(url).path
+            if path == "/robots.txt":
+                return AUDIT.Response(url, 200, body=b"User-agent: *\nDisallow: /blocked\n")
+            if path == "/sitemap.xml":
+                return AUDIT.Response(url, 404)
+            return AUDIT.Response(url, 200, {"content-type": "text/html"}, pages[path])
+
+        seeds = [site + "/selected", site + "/selected#duplicate", site + "/blocked"]
+        with patch.object(AUDIT, "fetch_once", side_effect=response) as request:
+            report = AUDIT.audit(site + "/", 4, 1, 1, include_link_context=True, seed_urls=seeds)
+        self.assertEqual([page["requested_url"] for page in report["pages"]], [
+            site + "/", site + "/selected", site + "/blocked", site + "/discovered",
+        ])
+        self.assertEqual(report["pages"][1]["link_context"][0]["text"], "Evidence.")
+        self.assertIsNone(report["pages"][2]["status"])
+        self.assertNotIn(site + "/blocked", [call.args[0] for call in request.call_args_list])
+
+    def test_seed_urls_reject_other_hosts_and_excess_budget_before_fetching(self):
+        site = "https://example.com/"
+        with patch.object(AUDIT, "fetch_once") as request:
+            with self.assertRaisesRegex(ValueError, "audited site"):
+                AUDIT.audit(site, 3, 1, 1, seed_urls=["https://other.example.com/"])
+            with self.assertRaisesRegex(ValueError, "page budget"):
+                AUDIT.audit(site, 1, 1, 1, seed_urls=[site + "selected"])
+        request.assert_not_called()
+
+    def test_redirect_destination_still_receives_a_direct_audit_when_seeded(self):
+        site = "http://example.com/"
+        destination = "https://example.com/"
+
+        def response(url, *_):
+            if url.endswith("/robots.txt"):
+                return AUDIT.Response(url, 200, body=b"User-agent: *\nAllow: /")
+            if url.endswith("/sitemap.xml"):
+                return AUDIT.Response(url, 404)
+            if url == site:
+                return AUDIT.Response(url, 301, {"location": destination})
+            return AUDIT.Response(url, 200, {"content-type": "text/html"}, b"<main><p>Evidence.</p></main>")
+
+        with patch.object(AUDIT, "fetch_once", side_effect=response):
+            report = AUDIT.audit(site, 2, 1, 1, seed_urls=[destination])
+        first, direct = report["pages"]
+        self.assertEqual(first["url"], destination)
+        self.assertEqual(direct["requested_url"], destination)
+        self.assertEqual(direct["redirects"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

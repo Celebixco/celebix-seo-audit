@@ -27,6 +27,9 @@ PAGE_READ_LIMIT = HTML_LIMIT + 128 * 1024
 SITEMAP_READ_LIMIT = 5 * 1024 * 1024
 MAX_SITEMAP_URLS = 10_000
 MAX_INTERNAL_LINKS = 1_000
+MAX_LINK_CONTEXT_CHARS = 100_000
+MAX_LINK_CONTEXT_PARAGRAPHS = 300
+MAX_LINK_CONTEXT_DEPTH = 128
 DNS_RESPONSE_LIMIT = 32_000
 REDIRECTS = {301, 302, 303, 307, 308}
 NON_PAGE_EXTENSIONS = re.compile(
@@ -390,6 +393,140 @@ class PageParser(HTMLParser):
         self.capture, self.text = None, []
 
 
+VOID_TAGS = {
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "link",
+    "meta", "param", "source", "track", "wbr",
+}
+EXCLUDED_LINK_CONTEXT_TAGS = {
+    "aside", "audio", "canvas", "details", "dialog", "footer", "form",
+    "h1", "h2", "h3", "h4", "h5", "h6", "header", "nav", "noscript", "pre",
+    "script", "style", "svg", "template", "video",
+}
+EXCLUDED_LINK_CONTEXT_ROLES = {
+    "banner", "complementary", "contentinfo", "dialog", "form", "heading", "menu", "navigation", "search",
+}
+PROTECTED_LINK_CONTEXT_TAGS = {
+    "a", "button", "code", "kbd", "label", "option", "samp", "select", "summary", "textarea",
+}
+PROTECTED_LINK_CONTEXT_ROLES = {"button", "checkbox", "link", "menuitem", "radio", "switch", "tab"}
+PARAGRAPH_END_TAGS = {
+    "address", "article", "aside", "blockquote", "div", "dl", "fieldset", "footer", "form",
+    "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "main", "nav", "ol", "p", "pre", "section", "table", "ul",
+}
+HIDDEN_INLINE_STYLE = re.compile(
+    r"(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse))\s*(?:!important\s*)?(?:;|$)",
+    re.IGNORECASE,
+)
+
+
+@dataclass
+class LinkContextFrame:
+    tag: str
+    main_content: bool
+    excluded: bool
+    protected: bool
+
+
+def normalize_paragraph(fragments):
+    text = []
+    ranges = []
+
+    def add(character, protected):
+        index = len(text)
+        text.append(character)
+        if protected:
+            if ranges and ranges[-1][1] == index:
+                ranges[-1][1] += 1
+            else:
+                ranges.append([index, index + 1])
+
+    space = protected_space = False
+    for value, protected in fragments:
+        for character in value:
+            if character.isspace():
+                space = bool(text)
+                protected_space = protected_space or protected
+                continue
+            if space:
+                add(" ", protected_space)
+            space = protected_space = False
+            add(character, protected)
+    return "".join(text), ranges
+
+
+class LinkContextParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.frames = []
+        self.fragments = None
+        self.paragraphs = []
+        self.characters = 0
+        self.truncated = False
+
+    def handle_starttag(self, tag, attributes):
+        if self.truncated:
+            return
+        if self.fragments is not None and tag in PARAGRAPH_END_TAGS:
+            self.handle_endtag("p")
+        attrs = {key: value or "" for key, value in attributes}
+        roles = set(attrs.get("role", "").lower().split())
+        parent = self.frames[-1] if self.frames else LinkContextFrame("", False, False, False)
+        frame = LinkContextFrame(
+            tag,
+            parent.main_content or tag in {"main", "article"} or "main" in roles,
+            parent.excluded or tag in EXCLUDED_LINK_CONTEXT_TAGS or bool(roles & EXCLUDED_LINK_CONTEXT_ROLES)
+            or "hidden" in attrs or "inert" in attrs or "popover" in attrs
+            or attrs.get("aria-hidden", "").strip().lower() == "true"
+            or bool(HIDDEN_INLINE_STYLE.search(attrs.get("style", ""))),
+            parent.protected or tag in PROTECTED_LINK_CONTEXT_TAGS or bool(roles & PROTECTED_LINK_CONTEXT_ROLES),
+        )
+        if tag in VOID_TAGS:
+            if tag == "br" and not frame.excluded:
+                self.handle_data(" ")
+            return
+        if len(self.frames) >= MAX_LINK_CONTEXT_DEPTH:
+            self.truncated = True
+            return
+        self.frames.append(frame)
+        if tag == "p" and frame.main_content and not frame.excluded and not frame.protected:
+            self.fragments = []
+
+    def handle_data(self, data):
+        if not self.truncated and self.fragments is not None and not self.frames[-1].excluded:
+            self.characters += len(data)
+            if self.characters > MAX_LINK_CONTEXT_CHARS:
+                self.truncated = True
+                return
+            self.fragments.append((data, self.frames[-1].protected))
+
+    def handle_endtag(self, tag):
+        if self.truncated:
+            return
+        for index in range(len(self.frames) - 1, -1, -1):
+            if self.frames[index].tag != tag:
+                continue
+            if any(frame.tag == "p" for frame in self.frames[index:]):
+                self.finish_paragraph()
+            del self.frames[index:]
+            break
+
+    def finish_paragraph(self):
+        if self.fragments is None or self.truncated:
+            return
+        text, ranges = normalize_paragraph(self.fragments)
+        self.fragments = None
+        if not text:
+            return
+        if len(self.paragraphs) >= MAX_LINK_CONTEXT_PARAGRAPHS:
+            self.truncated = True
+            return
+        self.paragraphs.append({"text": text, "links": ranges, "intro": not self.paragraphs})
+
+    def close(self):
+        super().close()
+        self.finish_paragraph()
+
+
 def decode_html(response):
     content_type = response.headers.get("content-type", "")
     charset = re.search(r"charset\s*=\s*[\"']?([\w-]+)", content_type, re.IGNORECASE)
@@ -436,7 +573,7 @@ def has_noindex(meta, headers):
     return False
 
 
-def page_record(result, hosts, google_allowed, requested_url):
+def page_record(result, hosts, google_allowed, requested_url, *, include_link_context=False):
     record = {
         "requested_url": requested_url, "url": result.url, "status": result.status,
         "redirects": result.redirects, "error": result.error,
@@ -451,8 +588,9 @@ def page_record(result, hosts, google_allowed, requested_url):
     if content_type and not any(value in content_type for value in ("text/html", "application/xhtml+xml")):
         return record
     parser = PageParser()
+    html = decode_html(result)
     try:
-        parser.feed(decode_html(result))
+        parser.feed(html)
         parser.close()
     except (ValueError, AssertionError) as error:
         record["error"] = f"HTML parse failed: {error}"
@@ -476,6 +614,19 @@ def page_record(result, hosts, google_allowed, requested_url):
         "internal_links": links[:MAX_INTERNAL_LINKS],
         "internal_links_truncated": len(links) > MAX_INTERNAL_LINKS,
     })
+    if include_link_context:
+        if result.truncated:
+            record["link_context_truncated"] = True
+            return record
+        context = LinkContextParser()
+        try:
+            context.feed(html)
+            context.close()
+        except (ValueError, AssertionError):
+            record["link_context_truncated"] = True
+        else:
+            record["link_context"] = context.paragraphs
+            record["link_context_truncated"] = context.truncated
     return record
 
 
@@ -524,9 +675,20 @@ def collect_issues(pages, sitemap_urls):
     return issues
 
 
-def audit(site, max_pages, max_sitemaps, timeout):
+def audit(site, max_pages, max_sitemaps, timeout, *, include_link_context=False, seed_urls=()):
     hostname = urlsplit(site).hostname
     hosts = {hostname, hostname[4:] if hostname.startswith("www.") else f"www.{hostname}"}
+    seeds = deque([site])
+    seen_seeds = {site}
+    for value in seed_urls:
+        url = normalize_url(value)
+        if urlsplit(url).hostname not in hosts:
+            raise ValueError("Seed URLs must belong to the audited site.")
+        if url not in seen_seeds:
+            if len(seeds) >= max_pages:
+                raise ValueError("Seed URLs and the starting URL must fit within the page budget.")
+            seeds.append(url)
+            seen_seeds.add(url)
     tls = ssl.create_default_context()
     robots = {}
     dns_recovered = {}
@@ -588,21 +750,25 @@ def audit(site, max_pages, max_sitemaps, timeout):
                         and len(sitemap_urls) < MAX_SITEMAP_URLS):
                     sitemap_urls.setdefault(page_url, result.url)
 
-    queue = deque([site])
+    queue = deque()
     sitemap_sample = deque(sitemap_urls)
     pages = []
     visited = set()
     observed_links = set()
-    while (queue or sitemap_sample) and len(pages) < max_pages and not rate_limited:
-        use_sitemap = sitemap_sample and (not queue or len(pages) % 4 == 3)
-        url = (sitemap_sample if use_sitemap else queue).popleft()
+    while (seeds or queue or sitemap_sample) and len(pages) < max_pages and not rate_limited:
+        if seeds:
+            url = seeds.popleft()
+        else:
+            use_sitemap = sitemap_sample and (not queue or len(pages) % 4 == 3)
+            url = (sitemap_sample if use_sitemap else queue).popleft()
         if url in visited:
             continue
         visited.add(url)
         result = fetch(url, hosts, timeout, PAGE_READ_LIMIT, tls, permitted, request=request)
-        visited.add(result.url)
+        if result.url not in seeds:
+            visited.add(result.url)
         allowed = robots_for(result.url).allows(result.url, "googlebot")
-        record = page_record(result, hosts, allowed, url)
+        record = page_record(result, hosts, allowed, url, include_link_context=include_link_context)
         pages.append(record)
         links = record.get("internal_links", [])
         observed_links.update(links)
@@ -659,14 +825,19 @@ def main():
     parser.add_argument("--max-pages", type=int, default=30)
     parser.add_argument("--max-sitemaps", type=int, default=10)
     parser.add_argument("--timeout", type=float, default=8)
+    parser.add_argument("--include-link-context", action="store_true", help="Collect visible article and main paragraphs for link plans")
+    parser.add_argument("--seed-url", action="append", default=[], help="Prioritize an additional same-site URL (repeatable)")
     args = parser.parse_args()
     if not 1 <= args.max_pages <= 200 or not 1 <= args.max_sitemaps <= 50 or not 0 < args.timeout <= 30:
         parser.error("Use 1–200 pages, 1–50 sitemaps, and a timeout above 0 and at most 30 seconds.")
     try:
         site = normalize_url(args.url)
+        report = audit(
+            site, args.max_pages, args.max_sitemaps, args.timeout, include_link_context=args.include_link_context,
+            seed_urls=args.seed_url,
+        )
     except (ValueError, UnicodeError) as error:
         parser.error(str(error))
-    report = audit(site, args.max_pages, args.max_sitemaps, args.timeout)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     coverage = report["coverage"]
     fallback = coverage["dns_fallback"]
