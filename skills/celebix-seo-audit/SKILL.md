@@ -11,6 +11,8 @@ Kullanıcı açıkça bir sorgu için içerik briefi isterse [SEO içerik briefi
 
 Kullanıcı yayımlanmış sayfalarda eklenecek iç bağlantıları veya bir iç bağlantı planını açıkça isterse [İç Bağlantı Fırsatları](../internal-link-opportunities/SKILL.md) becerisini çalıştır. Yalnız bağlantı planı istendiğinde doğrudan o akışı kullan. Denetim de istendiyse ilgili GSC ve site kanıtlarını bağlantı planında yeniden kullan.
 
+Kullanıcı dış bağlantı spamını incelemeyi veya bir ret dosyası hazırlamayı açıkça isterse [Backlink İnceleme](../backlink-review/SKILL.md) becerisini kullan. Normal SEO denetimindeki dış bağlantı gözlemlerini ilgili veri ve belirsizlikle raporla. Ret dosyası hazırlığı için ayrı inceleme ile mülk, kanıt ve onay kaydı gerekir.
+
 ## Her denetimde zorunlu sıra
 
 1. [Teknik ve programatik SEO](references/teknik-ve-programatik-seo.md), [yerel SEO ve dönüşüm](references/yerel-seo-ve-donusum.md), [Search Console fırsatları](references/search-console-siralama-firsatlari.md), [karşılaştırma ve alternatif taktiği](references/karsilastirma-ve-alternatif-sorgulari.md) ve [rapor sözleşmesi](references/rapor-sozlesmesi.md) dosyalarının tamamını oku. Paket içindeki yolları bu `SKILL.md` dosyasına göre çöz. Kontrolleri başka bir projedeki çalışma notuna veya ayrı kurulan beceriye bırakma.

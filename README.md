@@ -40,6 +40,14 @@ Codex'te `internal-link-opportunities` becerisini seç veya mevcut sayfalar içi
 
 Plan, doğrulanmış GSC sorgu–URL çiftlerini kaynak sayfaların mevcut cümleleriyle eşleştirir. Çıktıda kaynak cümle, önerilen bağlantı metni, kanonik hedef ve GSC kanıtı bulunur. Kapsamı netleştirmek için sorgu, URL ve metriklerin aynı satırda yer aldığı CSV'yi, tarih aralığını ve varsa öncelikli kaynak adresleri ver. [İç bağlantı iş akışı](skills/internal-link-opportunities/SKILL.md)
 
+## İsteğe bağlı backlink incelemesi
+
+Codex'te `backlink-review` becerisini seç ve Search Console'daki Bağlantılar raporundan kaynak sayfa URL'lerini içeren CSV'leri ver. Bing Webmaster Tools CSV'si ek keşif kaynağı olarak kullanılabilir.
+
+> Bu URL öneki mülkü için ekli Search Console bağlantı kayıtlarını incele. Şüpheli örnekleri kaynak sayfada doğrula, eski marka alanlarını koru ve kanıtına göre inceleme tablosu hazırla.
+
+Beceri, bağlantı kanıtını ve mülk düzeyindeki Google ret kararını ayrı değerlendirir. Dosya hazırlama aşaması, onaylanan tam kaynak URL'lerini mevcut listenin yedeğini koruyarak ekler. Mülk sahibi onaylı dosyayı Google'ın resmî ekranında yükler. [Backlink iş akışı](skills/backlink-review/SKILL.md)
+
 ## Zorunlu kontroller
 
 - **Kimlik ve teknik tarama.** Site ve marka eşleşmesi, HTTP durumları, yönlendirmeler, canonical, robots, sitemap, title, H1 ve iç bağlantı adayları.

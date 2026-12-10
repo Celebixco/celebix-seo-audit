@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "celebix-seo-audit",
-  "version": "0.3.0",
-  "description": "Ax1 ile SEO denetimi, Search Console analizi, doğrulanabilir düzeltmeler, içerik briefi ve iç bağlantı fırsatları.",
+  "version": "0.4.0",
+  "description": "Ax1 ile SEO denetimi, Search Console analizi, içerik briefi, iç bağlantı fırsatları ve backlink incelemesi.",
   "author": {
     "name": "Celebix"
   },
@@ -13,7 +13,7 @@
       "interface": {
         "displayName": "Celebix SEO Audit",
         "shortDescription": "Teknik ve yerel SEO denetimi",
-        "longDescription": "Bir web sitesini Ax1 ile tarayın. Teknik SEO, Google İşletme Profili, telefon dönüşümü, Search Console ve programatik sayfalardaki fırsatları değerlendirin. İsteğe bağlı içerik briefi hazırlayın ve mevcut sayfalarda iç bağlantı fırsatlarını bulun.",
+        "longDescription": "Bir web sitesini Ax1 ile tarayın. Teknik SEO, Google İşletme Profili, telefon dönüşümü, Search Console ve programatik sayfalardaki fırsatları değerlendirin. İçerik briefi hazırlayın, iç bağlantı fırsatlarını bulun ve backlinkleri kanıtlarıyla inceleyin.",
         "developerName": "Celebix",
         "category": "Productivity",
         "defaultPrompt": "Web sitemi, marka adımı ve işletme adımı kullanarak uçtan uca SEO denetimi yap."
