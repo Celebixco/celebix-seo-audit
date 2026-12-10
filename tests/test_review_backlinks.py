@@ -71,6 +71,30 @@ class BacklinkReviewTest(unittest.TestCase):
             with self.subTest(property_url=property_url), self.assertRaises(ValueError):
                 REVIEW.review(property_url, [path])
 
+    def test_original_turkish_latest_and_sample_exports(self):
+        latest = self.csv("Latest links.csv", "Bağlantı verilen sayfa,Son tarama\n"
+                          "https://publisher.example/article,2026-12-09\n")
+        sample = self.csv("More sample links.csv", "Bağlantı verilen sayfa\nhttps://publisher.example/article\n")
+        before = [p.read_bytes() for p in (latest, sample)]
+        data = REVIEW.review(PROPERTY, [latest, sample])
+        self.assertEqual(data["coverage"]["input_rows"], 2)
+        self.assertEqual(data["coverage"]["source_pages"], 1)
+        self.assertEqual(data["sources"][0]["source_url"], "https://publisher.example/article")
+        self.assertEqual([x["last_crawled"] for x in data["sources"][0]["observations"]], ["2026-12-09", None])
+        self.assertEqual([p.read_bytes() for p in (latest, sample)], before)
+
+    def test_ambiguous_turkish_heading_requires_a_google_source_export_shape(self):
+        with self.assertRaisesRegex(ValueError, "kaynak"):
+            self.review("Bağlantı verilen sayfa,Harici bağlantılar\nhttps://store.example/shop/,20\n")
+        data = self.review("Kaynak URL,Bağlantı verilen sayfa\n"
+                           "https://publisher.example/article,https://store.example/shop/\n")
+        self.assertEqual(data["sources"][0]["source_url"], "https://publisher.example/article")
+        bing = self.csv("bing.csv", "Bağlantı verilen sayfa,Hedef URL\n"
+                        "https://publisher.example/article,https://store.example/shop/\n")
+        google = self.csv("google.csv", "Linking page\nhttps://publisher.example/article\n")
+        with self.assertRaisesRegex(ValueError, "kaynak"):
+            REVIEW.review(PROPERTY, [google], [bing])
+
     def test_empty_link_export_is_not_a_clean_result(self):
         data = self.review("More sample links\n")
         self.assertEqual(data["coverage"]["status"], "insufficient_evidence")
@@ -174,6 +198,43 @@ class BacklinkReviewTest(unittest.TestCase):
         self.assertEqual(data["coverage"]["status"], "partial")
         self.assertEqual(zero["coverage"]["status"], "checked_no_observed")
         self.assertEqual(zero["sources"][0]["verification"]["status"], "not_observed")
+
+    def test_liveness_distinguishes_robots_rules_access_and_both_timeout_stages(self):
+        paths = ("blocked", "forbidden", "dns-error", "robots-timeout", "page-timeout")
+
+        def response(url, *_):
+            parts = REVIEW.urlsplit(url)
+            role = parts.hostname.split(".")[0]
+            if parts.path == "/robots.txt":
+                if role == "blocked":
+                    return REVIEW.audit_site.Response(url, 200, body=b"User-agent: *\nDisallow: /\n")
+                if role == "forbidden":
+                    return REVIEW.audit_site.Response(url, 403)
+                if role == "dns-error":
+                    raise OSError("DNS resolution blocked")
+                if role == "robots-timeout":
+                    raise TimeoutError("robots request timed out")
+                return REVIEW.audit_site.Response(url, 404)
+            self.assertEqual(role, "page-timeout")
+            raise TimeoutError("source request timed out")
+
+        export = "Linking page\n" + "".join(f"https://{name}.example/article\n" for name in paths)
+        with patch.object(REVIEW.audit_site, "fetch_once", side_effect=response) as request:
+            data = self.review(export, check_limit=len(paths))
+        result = {REVIEW.urlsplit(r["source_url"]).hostname.split(".")[0]: r["verification"]
+                  for r in data["sources"]}
+        self.assertEqual({role: evidence["reason_code"] for role, evidence in result.items()}, {
+            "blocked": "robots_denied", "forbidden": "robots_unavailable", "dns-error": "robots_unavailable",
+            "robots-timeout": "robots_timeout", "page-timeout": "source_timeout",
+        })
+        self.assertEqual(result["blocked"]["robots"]["http_status"], 200)
+        self.assertEqual(result["forbidden"]["robots"]["http_status"], 403)
+        self.assertIn("DNS resolution blocked", result["dns-error"]["robots"]["error"])
+        self.assertIn("robots request timed out", result["robots-timeout"]["robots"]["error"])
+        self.assertTrue(all(evidence["status"] == "unverified" and evidence["links"] == []
+                            for evidence in result.values()))
+        self.assertEqual([x.args[0] for x in request.call_args_list if not x.args[0].endswith("/robots.txt")],
+                         ["https://page-timeout.example/article"])
 
     def test_command_uses_explicit_json_output(self):
         path = self.csv("sample.csv", "More sample links\nhttps://publisher.example/article\n")

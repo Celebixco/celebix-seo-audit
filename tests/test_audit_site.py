@@ -145,6 +145,18 @@ Sitemap: https://example.com/sitemap.xml
         self.assertIn("outside", result.error)
         self.assertEqual(result.redirects[0]["location"], "https://other.example.com/")
 
+    def test_transport_timeout_survives_as_typed_fetch_evidence(self):
+        url = "https://example.com/"
+        for failure in (socket.timeout("socket read timed out"), TimeoutError("connection timed out")):
+            with self.subTest(failure=failure):
+                with patch.object(AUDIT, "public_addresses", return_value=["93.184.216.34"]):
+                    with patch.object(AUDIT, "PinnedHTTPConnection") as connection:
+                        connection.return_value.request.side_effect = failure
+                        result = AUDIT.fetch(url, {"example.com"}, 1, 10, None)
+                self.assertEqual(result.error_kind, "timeout")
+                self.assertEqual(result.error, str(failure))
+                self.assertIsNone(result.status)
+
     def test_audit_links_sitemaps_and_static_evidence(self):
         site = "https://example.com"
         main = b"""<!DOCTYPE html><html lang="tr">

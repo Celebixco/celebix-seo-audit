@@ -48,6 +48,7 @@ CSV_HEADERS = {
 CSV_ALIASES = {
     normalize_header(header): field for field, headers in CSV_HEADERS.items() for header in headers
 }
+GSC_TURKISH_LINKING_PAGE = normalize_header("Bağlantı verilen sayfa")
 INERT_TAGS = {"head", "noscript", "script", "style", "template"}
 
 
@@ -109,13 +110,19 @@ def csv_reader(content, provider):
             headers = next(reader, [])
         except csv.Error:
             continue
+        header_keys = [normalize_header(header) for header in headers]
         indexes = {}
-        for index, header in enumerate(headers):
-            field = CSV_ALIASES.get(normalize_header(header))
+        for index, key in enumerate(header_keys):
+            field = CSV_ALIASES.get(key)
             if field == "gsc_source":
                 field = "source" if provider == "gsc" else None
             if field is not None:
                 indexes.setdefault(field, []).append(index)
+        if provider == "gsc" and "source" not in indexes and header_keys.count(GSC_TURKISH_LINKING_PAGE) == 1:
+            # The label is ambiguous outside the Latest links and More sample links CSVs.
+            other_keys = [key for key in header_keys if key != GSC_TURKISH_LINKING_PAGE]
+            if not other_keys or (len(other_keys) == 1 and CSV_ALIASES.get(other_keys[0]) in ("last_crawled", "discovered")):
+                indexes["source"] = [header_keys.index(GSC_TURKISH_LINKING_PAGE)]
         if len(indexes.get("source", [])) == 1 and (provider == "gsc" or len(indexes.get("target", [])) == 1):
             fields = {field: columns[0] for field, columns in indexes.items() if len(columns) == 1}
             return reader, headers, fields
@@ -254,14 +261,32 @@ def observed_links(response, property_url):
     return result
 
 
-def verification(status, reason, response=None, links=None):
-    return {
+def verification(status, reason, response=None, links=None, *, reason_code=None, robots=None):
+    result = {
         "status": status, "reason": reason,
         "checked_at": timestamp() if response is not None else None,
         "final_url": response.url if response is not None else None,
         "http_status": response.status if response is not None else None,
         "links": links or [],
     }
+    if reason_code is not None:
+        result["reason_code"] = reason_code
+    if robots is not None:
+        result["robots"] = {
+            "url": robots.url, "http_status": robots.status,
+            "error": robots.error, "truncated": robots.truncated,
+        }
+    return result
+
+
+def blocked_verification(response, robots, allowed):
+    if allowed is False:
+        code, reason = "robots_denied", "robots.txt kuralı kaynak URL taramasını engelliyor."
+    elif robots.error_kind == "timeout":
+        code, reason = "robots_timeout", "robots.txt okunurken zaman aşımı oluştu."
+    else:
+        code, reason = "robots_unavailable", "robots.txt okunamadı veya içeriği doğrulanamadı."
+    return verification("unverified", reason, response, reason_code=code, robots=robots)
 
 
 class PublicSourceReader:
@@ -274,20 +299,34 @@ class PublicSourceReader:
         host = urlsplit(source).hostname
         hosts = {host}
         if host in self.rate_limited:
-            return verification("unverified", "Bu kaynak host HTTP 429 döndürdü. Başka istek gönderilmedi.")
+            return verification("unverified", "Bu kaynak host HTTP 429 döndürdü. Başka istek gönderilmedi.",
+                                reason_code="host_rate_limited")
 
+        blocked = None
         def permitted(url):
+            nonlocal blocked
             site = audit_site.origin(url)
             if site not in self.robots:
                 response = audit_site.fetch(f"{site}/robots.txt", hosts, TIMEOUT, 512_000, self.tls)
                 self.robots[site] = audit_site.Robots.parse(response)
                 if response.status == 429:
                     self.rate_limited.add(host)
-            return self.robots[site].allows(url, "celebixseoaudit") is True
+            robots = self.robots[site]
+            allowed = robots.allows(url, "celebixseoaudit")
+            if allowed is not True:
+                blocked = robots.result, allowed
+            return allowed is True
 
         response = audit_site.fetch(source, hosts, TIMEOUT, MAX_SOURCE_HTML, self.tls, permitted)
+        if blocked is not None:
+            return blocked_verification(response, *blocked)
         if response.status == 429:
             self.rate_limited.add(host)
+            return verification("unverified", "Kaynak sayfa HTTP 429 döndürdü.", response,
+                                reason_code="source_rate_limited")
+        if response.error_kind == "timeout":
+            return verification("unverified", "Kaynak sayfa okunurken zaman aşımı oluştu.", response,
+                                reason_code="source_timeout")
         if response.error or response.redirects:
             return verification("unverified", response.error or "Özgün kaynak URL yönleniyor.", response)
         if response.status in (404, 410):

@@ -176,6 +176,7 @@ class Response:
     truncated: bool = False
     redirects: list = field(default_factory=list)
     error: str | None = None
+    error_kind: str | None = None
 
 
 def fetch_once(url, timeout, limit, tls, *, addresses=None):
@@ -219,6 +220,8 @@ def fetch_once(url, timeout, limit, tls, *, addresses=None):
             last_error = error
         finally:
             connection.close()
+    if isinstance(last_error, (TimeoutError, socket.timeout)):
+        raise last_error
     raise OSError(str(last_error) if last_error else "No response from a public address.")
 
 
@@ -235,6 +238,9 @@ def fetch(url, hosts, timeout, limit, tls, permit=None, request=None):
             return Response(current, redirects=history, error="Disallowed by, or unable to read, robots.txt.")
         try:
             result = request(current, timeout, limit, tls)
+        except (TimeoutError, socket.timeout) as error:
+            return Response(current, redirects=history, error=str(error) or "Request timed out.",
+                            error_kind="timeout")
         except (OSError, ValueError, UnicodeError, http.client.HTTPException) as error:
             return Response(current, redirects=history, error=str(error))
         result.redirects = history.copy()
